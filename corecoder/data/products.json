@@ -1,0 +1,50 @@
+[
+  {
+    "id": "P1001",
+    "name": "无线蓝牙耳机 Pro",
+    "category": "数码",
+    "price": 299.0,
+    "stock": 120,
+    "description": "主动降噪，30 小时长续航，蓝牙 5.3 低延迟"
+  },
+  {
+    "id": "P1002",
+    "name": "65W 氮化镓快充充电器",
+    "category": "数码",
+    "price": 129.0,
+    "stock": 300,
+    "description": "三口输出，兼容手机/笔记本，体积小巧"
+  },
+  {
+    "id": "P1003",
+    "name": "智能保温杯",
+    "category": "家居",
+    "price": 89.0,
+    "stock": 200,
+    "description": "316 不锈钢内胆，12 小时保温，LED 温度显示"
+  },
+  {
+    "id": "P1004",
+    "name": "记忆棉U型枕",
+    "category": "家居",
+    "price": 59.0,
+    "stock": 500,
+    "description": "慢回弹记忆棉，护颈便携，出差旅行必备"
+  },
+  {
+    "id": "P1005",
+    "name": "氨基酸洗面奶",
+    "category": "美妆",
+    "price": 79.0,
+    "stock": 150,
+    "description": "温和不刺激，敏感肌适用，深层清洁"
+  },
+  {
+    "id": "P1006",
+    "name": "全棉四件套",
+    "category": "家纺",
+    "price": 399.0,
+    "stock": 80,
+    "description": "100% 新疆长绒棉，亲肤透气，多种尺寸可选"
+  }
+]

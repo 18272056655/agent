@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.env
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.corecoder_history
+.DS_Store
+.pytest_cache/
+.tmp/
+# venv 建在 corecoder/ 包内，需显式排除
+corecoder/Lib/
+corecoder/Scripts/
+corecoder/Include/
+corecoder/pyvenv.cfg
+# 运行时数据
+corecoder/memory/
+_pytest_out.txt

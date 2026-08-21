@@ -1,0 +1,54 @@
+{
+  "ORD20260815001": {
+    "order_id": "ORD20260815001",
+    "user": "张三",
+    "receiver": "张三",
+    "phone": "138****1234",
+    "status": "shipped",
+    "status_cn": "已发货",
+    "amount": 299.0,
+    "items": ["无线蓝牙耳机 Pro"],
+    "created_at": "2026-08-13 10:22:00",
+    "logistics_no": "SF1234567890",
+    "refundable": false
+  },
+  "ORD20260814002": {
+    "order_id": "ORD20260814002",
+    "user": "李四",
+    "receiver": "李四",
+    "phone": "139****5678",
+    "status": "pending",
+    "status_cn": "待发货",
+    "amount": 178.0,
+    "items": ["智能保温杯", "65W 氮化镓快充充电器"],
+    "created_at": "2026-08-14 09:15:00",
+    "logistics_no": "SF5432109876",
+    "refundable": true
+  },
+  "ORD20260810003": {
+    "order_id": "ORD20260810003",
+    "user": "王五",
+    "receiver": "王五",
+    "phone": "137****9012",
+    "status": "delivered",
+    "status_cn": "已签收",
+    "amount": 399.0,
+    "items": ["全棉四件套"],
+    "created_at": "2026-08-10 14:30:00",
+    "logistics_no": "YTO9876543210",
+    "refundable": true
+  },
+  "ORD20260809004": {
+    "order_id": "ORD20260809004",
+    "user": "赵六",
+    "receiver": "赵六",
+    "phone": "136****3456",
+    "status": "cancelled",
+    "status_cn": "已取消",
+    "amount": 89.0,
+    "items": ["记忆棉U型枕"],
+    "created_at": "2026-08-09 20:05:00",
+    "logistics_no": "",
+    "refundable": false
+  }
+}
