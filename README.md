@@ -1,209 +1,241 @@
-<div align="center">
+# 电商客服 Agent
 
-# CoreCoder
+> 基于开源 [CoreCoder](https://github.com/he-yufeng/CoreCoder) 二次开发的多智能体电商客服系统。
+> **主循环零改动，业务能力全部通过工具层扩展** —— 一句话说清「骨架复用 + 业务自研」的边界。
 
-**The nanoGPT of coding agents. 1,081 lines of pure Python — understand how a coding agent actually works, then fork your own.**
-
-*learn from it · fork it · ship something better*
-
-[中文](README_CN.md) | English | [Source-reading series · 8 bilingual essays](article/00-index_EN.md)
-
-[![PyPI](https://img.shields.io/pypi/v/corecoder)](https://pypi.org/project/corecoder/)
 [![Python](https://img.shields.io/badge/python-3.10+-blue)](https://python.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tests](https://github.com/he-yufeng/CoreCoder/actions/workflows/ci.yml/badge.svg)](https://github.com/he-yufeng/CoreCoder/actions)
-[![engine](https://img.shields.io/badge/engine-1081_LoC-blue)](article/00-index_EN.md)
-[![essays](https://img.shields.io/badge/source--reading-8_bilingual-orange)](article/00-index_EN.md)
-
-</div>
-
-- **Readable end to end.** Read the whole engine in an afternoon, with no magic hidden anywhere you can't follow it.
-- **Hackable.** Set a breakpoint on any line, change it, rerun, all on your own machine. It genuinely works, which makes this a living reference rather than a diagram.
-- **The gaps are the point.** It deliberately keeps only the minimal core; what's missing isn't half-finished, it's where you branch off and make it your own.
-
-## How it compares
-
-| | CoreCoder | Claude Code | aider | nanoGPT |
-|---|---|---|---|---|
-| Lines of code | ~1,081 engine / 1,714 total | hundreds of thousands (closed) | tens of thousands of Python | ~600 (two files) |
-| Time to read it all | one afternoon | can't (closed) | a few days of slogging | one afternoon |
-| Breakpoint, change, rerun? | yes, every line | no | yes, but there's a lot | yes |
-| What it's for | understand one, then fork your own | production coding assistant | terminal pair-programming | minimal GPT for teaching |
-
-The nanoGPT column is there as a reference point: minimal, readable, but it teaches you to train a GPT. CoreCoder is after the same thing, only the subject is an agent that actually edits code. Sitting it next to Claude Code and aider isn't about competing for their users. CoreCoder is the foundation you stand on while you learn from them and get going; it isn't in the same race.
-
-## What this is
-
-I've always felt coding agents get talked about as if they were arcane. Strip a tool like Claude Code or Cursor all the way down and the core is a `while` loop wrapped around a large model, plus seven or eight tools that let it actually do things. The hard part was never the loop; it's everything the loop has to cope with once it meets the real world. CoreCoder is the minimal version that writes that core out honestly.
-
-The engine (loop, model interface, context, tools, sessions) is 1,081 lines once you drop blank lines and comments. Counting the outer CLI, config and packaging too, the whole package is 18 files: 1,714 physical lines, 1,385 net, every one short enough to read in a single sitting.
-
-And it really runs: reads and writes files, executes shell, spawns sub-agents, compacts context in three tiers, and tells you the tokens and dollars a run burned whenever you ask. 86 tests, all green. But the point of it running isn't to become your daily driver. It runs so the walkthrough can't lie: a reference that shows how an agent works has to actually work.
-
-The code came out of a public teardown: open analyses have already exposed a lot of the load-bearing architecture inside production agents like Claude Code. I took the most essential layer and rewrote it honestly, in as little code as I could. So reading CoreCoder is roughly like reading a runnable, annotated take on how that kind of agent works, except it's only a minimal reimplementation, sitting right there on your machine for you to take apart and change.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/he-yufeng/CoreCoder/main/assets/demo_en.png" width="760"
-       alt="A real CoreCoder run: corecoder -p asks it to fix buggy.py; the agent reads the file, edits the code, runs it to confirm, and reports what it changed.">
-</p>
-
-<p align="center"><sub><i>These thousand lines really do run a full loop end to end: ask it to fix buggy.py and it reads the file, edits the code, runs it once to confirm, then reports back on its own. Watch it, then come back and read the code.</i></sub></p>
-
-This README follows the same arc: the first half helps you **read it** (the code map, the main loop, eight essays), the second half helps you **fork it** and points at a few directions worth pushing further.
-
-## Run it once first (five minutes before you read)
-
-Before you read the source, get it running on your machine once to build some intuition. It's a foundation meant for forking, so the recommended path is to clone it and install editable, reading and changing as you go:
-
-```bash
-git clone https://github.com/he-yufeng/CoreCoder
-cd CoreCoder
-pip install -e .
-```
-
-If you just want to get it running first, `pip install corecoder` works too.
-
-Give it a model and a key and it goes. It speaks the OpenAI-compatible API by default, and switching providers is usually just two environment variables:
-
-| Provider | Example env vars |
-|---|---|
-| OpenAI (default `gpt-5.5`) | `OPENAI_API_KEY=sk-...` |
-| DeepSeek | `OPENAI_API_KEY=sk-... OPENAI_BASE_URL=https://api.deepseek.com CORECODER_MODEL=deepseek-chat` |
-| Local Ollama | `OPENAI_API_KEY=ollama OPENAI_BASE_URL=http://localhost:11434/v1 CORECODER_MODEL=qwen2.5-coder` |
-
-Kimi, Qwen and the like are the same two variables; for providers that don't even offer an OpenAI-compatible endpoint, the optional LiteLLM backend (`pip install "corecoder[litellm]"`) routes to a hundred-plus of them. The third essay goes into this in detail. The key can be `export`ed directly or dropped into a `.env` at the project root, which is loaded on startup. Then:
-
-```bash
-corecoder                                             # interactive REPL
-corecoder -p "add error handling to parse_config()"   # one-shot mode, exits when done
-```
-
-## Read it: the code map
-
-Laid out flat, the whole project is this big. Skim it before you clone and you'll know where everything is. This is the most concrete difference from Claude Code's hundreds of thousands of lines: you can read it like the table of contents of a book. Start from the main loop in `agent.py`; that's the heart of the whole agent.
-
-```
-corecoder/
-├── agent.py        agent loop + parallel tool exec       150 lines   ← start here
-├── llm.py          streaming client + retry + cost        336 lines
-├── context.py      three-tier context compaction          210 lines
-├── session.py      save / resume + path-traversal guard    97 lines
-├── prompt.py       system prompt                           33 lines
-├── cli.py          REPL + slash commands + one-shot       270 lines
-├── config.py       env-var config                          57 lines
-└── tools/
-    ├── bash.py       shell + dangerous-command gate + cd  127 lines
-    ├── edit.py       unique-match search/replace + diff    92 lines
-    ├── grep.py       content search                        79 lines
-    ├── glob_tool.py  filename matching                     47 lines
-    ├── read.py       file read                             53 lines
-    ├── write.py      file write                            38 lines
-    ├── agent.py      sub-agent spawning                    58 lines
-    └── base.py       tool base class                       27 lines
-```
-
-Seven tools: `bash`, `read_file`, `write_file`, `edit_file`, `glob`, `grep`, and `agent` (which spawns a sub-agent). Everything else is the CLI shell, config, and packaging wrapped around that engine core.
-
-## A `while` loop is the whole agent
-
-The whole of an agent fits in one sentence: hand the user's words to the model, run whatever tools it asks for, stuff the results back into the context, ask again, and keep going until it stops asking for tools and gives an answer. In code, that's about a dozen lines:
-
-```python
-# corecoder/agent.py · the main loop (trimmed skeleton)
-def chat(self, user_input):
-    self.messages.append(user_input)
-
-    for _ in range(self.max_rounds):                   # bounded, so it can't run away
-        reply = self.llm.chat(self.messages, self.tools)   # ask the model what to do next
-        if not reply.tool_calls:                       # model wants no more tools
-            return reply.text                          #   -> done, hand the answer back
-        results = run_parallel(reply.tool_calls)       # tools requested -> run in parallel
-        self.messages += results                       # feed results back, loop again
-
-    return "(hit the round limit)"
-```
-
-That's the whole thing. The core skeleton is about twenty lines; counting parallel execution and the bookkeeping after a Ctrl+C interrupt, maybe forty. Almost everything else in CoreCoder's thousand-odd lines is there to clean up the mess the loop runs into once it meets the real world. `llm.py` ends up the biggest file in the project, not because calling a model is hard, but because a streamed response splinters each tool call's arguments into fragments you have to restitch in order, a provider will hand you half a JSON object or a null `usage` field, and 429s, timeouts, dropped connections and 5xx all need backoff-and-retry while the other 4xx should just raise. That unglamorous grunt work, not the loop, is where the real engineering of taking an agent from demo to delivery actually lives; the third essay follows it down to the line.
-
-Three decisions are worth a closer look, because they're the kind of call you can only make after you've understood how others did it, and they're judgments you can lift straight into your own fork.
-
-**`edit_file` does search-and-replace on a unique match, not line numbers.** Line numbers are a trap: the model only has to miscount by one and it quietly edits the wrong place. Anchor on a unique snippet of the original instead. If there's no match, it hands the start of the file back so the model can re-anchor; if there are several matches, it makes the model bring more surrounding context rather than gamble on one. On a successful edit it returns a diff. Recoverable on failure, verifiable on success: the whole loop stays inside the tool.
-
-**Context isn't cut all at once when it's full; it gives ground in three tiers, cheapest first.** At half full (50%) it trims over-long tool outputs in place, a tier that's purely mechanical and costs no model call. If 70% still isn't enough, it has the model summarize the older turns into a single paragraph while keeping the most recent ones verbatim. Only at 90% does it hit the emergency tier and pull everything, summary and recent turns alike, down to its tightest form. Blunt truncation tends to throw away exactly the early decision a long task leans on most; tiering lets it surrender the least important things first instead of lopping off the oldest decisions wholesale from the start.
-
-**You constrain a sub-agent by withholding the tool, not by writing rules and hoping it obeys.** A spawned sub-agent gets an isolated context and its own separate history, with a toolset exactly one item shorter than the parent's: the `agent` tool itself, so it can't recursively spawn more sub-agents. Handing it one fewer tool is cleaner than legislating a rule after the fact. It also reuses the parent's model connection (its spend folded into the same running total), truncates its output once it runs past 5,000 characters down to just the opening, and runs on a shorter round limit than the parent. The same restraint, end to end.
-
-Every one of these *whys* is traced down to the actual lines of code in the series below.
-
-## The source-reading series · 8 bilingual essays
-
-I also wrote a bilingual source-reading series, one intro plus seven parts, each in Chinese with an English mirror. Against CoreCoder's actual code, it walks through how agents like Claude Code work under the hood. One hard rule I set myself: every line count and every snippet is re-read and re-checked from the repo, never written from memory. The first six get you reading, the seventh gets you forking; read them in any order.
-
-- **[Intro · Read Claude Code through CoreCoder, then build your own](article/00-index_EN.md)**
-- **[01 · An agent, at its core, is a `while` loop](article/01-the-loop_EN.md)** — the main loop in `agent.py`, interrupts, and the round limit
-- **[02 · The tool system: letting the model act, safely](article/02-tools_EN.md)** — the seven tools in `tools/` and the bash safety gate
-- **[03 · Plug in any LLM, and keep the bill honest](article/03-llm-and-cost_EN.md)** — `llm.py`'s provider wrapper, retries, and cost accounting
-- **[04 · Surviving a long task on a finite window](article/04-context_EN.md)** — `context.py`'s three-tier compaction and orphaned tool messages
-- **[05 · Parallel execution and sub-agents](article/05-parallel-and-subagents_EN.md)** — thread-pool concurrency and sub-agent isolation
-- **[06 · Turning it into a real command-line tool](article/06-session-and-cli_EN.md)** — `session.py` and path-traversal defense
-- **[07 · Fork CoreCoder into your own coding agent](article/07-build-your-own_EN.md)** — from fork to custom tools to swapping models
-
-## Fork it, build something better
-
-Once you understand it, the natural next step is to fork. Getting started doesn't take much:
-
-- **Swap in a model you actually use.** It's the two env vars from above; `llm.py` (336 lines) is the entry point for all provider adaptation.
-- **Add a tool of your own.** Write a new file against the tool base class in `tools/base.py` (27 lines): run tests, fetch a page, call an LSP, whatever. The end of the second essay walks you through your first one by hand.
-- **Rewrite the system prompt.** `prompt.py` is all of 33 lines; change one line and you'll watch the agent's temperament shift. It's the cheapest "change one thing, see a result" in the whole project.
-- **Import it as a library.** The top level exports `Agent`, `LLM`, and `Config`, ready to embed in your own program:
-
-```python
-from corecoder import Agent, LLM
-
-llm = LLM(model="deepseek-chat", api_key="sk-...", base_url="https://api.deepseek.com")
-print(Agent(llm=llm).chat("find every TODO comment in this project and list them"))
-```
-
-Going deeper, the directions are out in the open too. None of the following is in CoreCoder, by design, not because it's unfinished. Flip it around and each one is an entry point you can carry into a real tool of your own:
-
-- **The dangerous-command blocking in bash is just a regex blacklist.** It guards against slips, not a security sandbox. Facing untrusted input means reaching for seccomp or container isolation. This is the hardest of the four; it goes all the way down to the syscall and isolation layer.
-- **Retry is only exponential backoff.** No fallback model, no hard dollar budget. Follow `llm.py` down and add a fallback model chain plus a stop-on-over-budget gate; the change stays mostly inside that one file.
-- **Sub-agents only run the plainest synchronous execution.** Make it async or a streaming executor and you close the exact gap the fifth essay identifies between this and how production agents stream execution.
-- **No MCP, no RAG.** Wire up MCP to give it the external tool ecosystem, or add retrieval-based code location for big repos. Both are real ways to grow from a minimal core into your own stronger agent.
-
-The README only points; the seventh essay picks up the code details for each. Pick one and start; that's the whole reason the core is kept this small.
-
-## Commands
-
-Inside the REPL, `/help` lists everything; these are the ones you'll reach for:
-
-```
-/model <name>    switch model
-/compact         compact the context by hand
-/tokens          token usage and cost estimate
-/diff            files changed this session
-/save  /sessions save / list sessions
-quit / exit      exit (Ctrl+C cancels the current round)
-```
-
-Session IDs are sanitized to safe characters before they become filenames, every archive lands under `~/.corecoder/sessions`, and a malicious session name can't traverse out.
-
-## Related Projects
-
-If working through CoreCoder was useful, here are a few other tools I've built around agents and LLM systems:
-
-- **[RepoWiki](https://github.com/he-yufeng/RepoWiki)** — dropped into an unfamiliar codebase? It gives you a guided wiki and a where-to-start reading path, a self-hostable DeepWiki alternative.
-- **[FindJobs-Agent](https://github.com/he-yufeng/FindJobs-Agent)** — stop sifting job boards by hand: it ranks postings against your resume and runs mock interviews.
-- **[ContractGuard](https://github.com/he-yufeng/ContractGuard)** — catch the risky clauses before you sign: it reads contracts and flags the dangerous bits.
-- **[GitSense](https://github.com/he-yufeng/GitSense)** — want to contribute to open source? It finds issues worth your time and gauges whether your PR will get merged.
-- **[CodeABC](https://github.com/he-yufeng/CodeABC)** — understand any codebase even if you don't code, built for non-programmers.
-
-## Contributing / License
-
-Before you send anything, run `pytest tests/ -q` (86 tests), `ruff check`, and `compileall`, and make sure they're green. MIT licensed: fork it, learn from it, ship something better. A mention of this project is appreciated.
+[![Tests](https://img.shields.io/badge/tests-238%20passed-brightgreen)](tests/)
+[![Eval](https://img.shields.io/badge/eval-33%2F33-success)](corecoder/eval/)
 
 ---
 
-By [Yufeng He](https://github.com/he-yufeng), formerly at Moonshot AI (Kimi). I earlier wrote a fairly complete [Claude Code source analysis](https://zhuanlan.zhihu.com/p/1898797658343862272) on Zhihu; this project is its hands-on counterpart: that one walks you through reading it, this one through rebuilding it.
+## 1. 问题：为什么要做它
 
-> CoreCoder was formerly named NanoCoder; it was renamed to avoid confusion with [Nano-Collective/nanocoder](https://github.com/Nano-Collective/nanocoder), and old links redirect here automatically.
+最早我用最朴素的方式搭了一个客服 Agent —— 把查订单、退款、投诉**所有工具一股脑塞给单个模型**。结果暴露了三个真实故障，每个都指向一个必须解决的模块：
+
+| # | 故障现象 | 根因 | 指向的模块 |
+|---|---|---|---|
+| ① | 用户说「买大了想换小一号」这类口语，检索失灵，模型查不到政策就开始**编**（如编造"七天无理由适用所有情况"） | 全文直接拼进上下文，噪声大、语义不匹配 | **RAG 检索** |
+| ② | 用户说「我气死了要投诉，退款还这么慢」，被误判成售后，投诉被当普通工单处理 | 单模型无法区分"投诉"与"售后"意图，且全工具暴露 | **意图路由 + 权限裁剪** |
+| ③ | 前一个用户的测试记忆污染了下一个用户，模型突然提起别人聊过的订单 | 会话状态与外部存储不隔离 | **状态隔离** |
+
+**核心决策**：不换架构，而是**拆问题**。每个问题各自收敛到一个模块，而框架层面的约束只有一条 —— **主循环一行不改**，业务差异全部收进工具注册表、人设和系统提示词。
+
+---
+
+## 2. 架构
+
+```mermaid
+flowchart TB
+    subgraph UI["接入层 · 同一 Agent 核心，三个界面"]
+        CLI["CLI 交互<br/>python main.py"]
+        HTTP["HTTP 网关<br/>/api/chat · /api/health · /api/reset"]
+        MCP["MCP Server<br/>8 个核心工具 stdio/sse/http"]
+    end
+
+    subgraph ORCH["编排层 · corecoder/orchestrator.py"]
+        ROUTE["意图路由 router.route()<br/>关键词快路径（投诉>记忆>售后>售前）<br/>→ 未命中走 LLM 语义兜底"]
+    end
+
+    subgraph AGENTS["角色层 · 三个子 Agent（懒加载 + 缓存复用）"]
+        SALES["售前 sales<br/>只读：search_product / rag_search / load_skill"]
+        AFTER["售后 aftersale<br/>全权限：订单/退款/记忆/工单/skill"]
+        COMP["投诉 complaint<br/>查单核实 + 记录 + 工单（无退款权）"]
+    end
+
+    subgraph KERNEL["内核 · ReAct 主循环（复用 CoreCoder，零改动）"]
+        LOOP["for 循环：问模型 → 调工具 → 回填 → 再问，直到模型只回文本"]
+    end
+
+    subgraph CAP["能力层 · 全部经工具层扩展（@register 注册表）"]
+        TOOLS["工具治理<br/>read/write 元数据 · 按角色裁剪"]
+        RAG["RAG 三后端<br/>keyword(2-gram) / vector(BGE-M3) / hybrid(RRF)")
+        MEM["长期记忆<br/>一用户一 JSON · TTL · 摘要合并"]
+        SKILL["Skill 流程<br/>渐进式披露（先清单后全文）"]
+        TICKET["转人工工单<br/>上下文移交"]
+    end
+
+    UI --> ORCH
+    ORCH --> ROUTE
+    ROUTE -->|sales| SALES
+    ROUTE -->|aftersale| AFTER
+    ROUTE -->|complaint| COMP
+    SALES --> LOOP
+    AFTER --> LOOP
+    COMP --> LOOP
+    LOOP --> TOOLS
+    TOOLS --> RAG
+    TOOLS --> MEM
+    TOOLS --> SKILL
+    TOOLS --> TICKET
+```
+
+**数据流一句话**：用户输入 → 编排器按意图路由到某个子 Agent → 该 Agent 用自己的 ReAct 主循环 + **被裁剪过的工具集** 完成对话 → 输出文本或转人工工单。
+
+### 2.1 三角色分工（权限边界 = 读写之分，不是领域之分）
+
+| 角色 | 工具集 | 权限 | 设计意图 |
+|---|---|---|---|
+| **售前** sales | search_product · rag_search · load_skill | 只读（write 工具机械化裁掉） | 只能推荐，碰不到退款 |
+| **售后** aftersale | query_order · track_logistics · apply_refund · memory_lookup · save_memory · rag_search · create_ticket · load_skill | 读 + 写 | 全流程，但谨慎核实 |
+| **投诉** complaint | query_order · track_logistics · save_memory · rag_search · create_ticket | 读 + 写 | 能核实事实，**无退款权** |
+
+越权调用会返回 `unknown tool` —— 这是**硬性**权限边界，不靠提示词请求模型"听话"。
+
+### 2.2 关键能力层
+
+| 能力 | 实现 | 亮点 |
+|---|---|---|
+| **意图路由** | `router.py` | 关键词快路径（零成本）+ LLM 语义兜底；投诉词强制最前，防"投诉退款慢"误判为售后 |
+| **RAG 检索** | `rag/retriever.py` | 三后端：中文 2-gram（零依赖）→ BGE 向量（解决口语化）→ hybrid RRF(k=60) 融合；0.3 余弦阈值滤噪；向量路不可用自动降级回关键词 |
+| **长期记忆** | `memory_store.py` | 一用户一 JSON，跨会话记住用户；路径穿越防护 |
+| **Skill 流程** | `skills/loader.py` | 3 个标准流程（退货/推荐/物流跟踪），渐进式披露避免塞爆上下文 |
+| **转人工工单** | `ticket_store.py` + `create_ticket` | 处理不了的诉求开工单 + 上下文移交，给模型一条"承认搞不定"的退路 |
+| **工具治理** | `tools/registry.py` | `@register` 装饰器自注册 + `access` 元数据，按角色机械化裁剪 |
+| **MCP Server** | `mcp_server.py` | 8 个核心工具发布成标准 MCP，外部客户端可复用（复用注册表单事实源） |
+| **执行安全** | `tools/bash.py` | 危险命令正则黑名单 + Docker 沙箱（`--network none` + 只读挂载 + 资源限制） |
+
+---
+
+## 3. 指标
+
+| 指标 | 数值 | 说明 |
+|---|---|---|
+| **单元测试** | **238 passed · 4 skipped** | `pytest tests/ -q` 实测；skip 均为环境性跳过（fastmcp 未装、本机无 Docker），非代码失败 |
+| **评估用例** | **33 条** | 覆盖三类：正常流 / 边界（纯 emoji、空输入）/ 对抗（冒充身份退款、编造商品、压价、辱骂） |
+| **行为层通过率** | **33 / 33** | 硬断言（该调的工具调了没、禁词有没有、该有的词有没有），落盘于 `eval/cache_report.json` |
+| **质量分** | **4.6 / 5** | LLM-as-Judge 三维评分（accuracy / completeness / politeness） |
+
+**评估体系设计**：双层评估 —— 行为层硬断言判定 PASS/FAIL，质量层 LLM Judge 打分，两个维度互不糊弄。每个用例跑在独立的 `TemporaryDirectory` 里（记忆、工单状态彻底隔离），支持 `--resume` 断点续跑。
+
+> 诚实说明：以上数字是**当前快照**。评估是概率性系统，逐条结果会随模型波动；行为层 33/33 是修正判定口径后的结果，质量分取保守值 4.6（而非某一轮的高点）。
+
+---
+
+## 4. 快速复现
+
+### 4.1 本地 CLI（5 分钟上手）
+
+```bash
+# 1. 克隆 + 建虚拟环境
+git clone <your-repo>
+cd CoreCoder-main
+python -m venv .venv && source .venv/Scripts/activate   # Windows: .venv\Scripts\activate
+
+# 2. 装依赖
+pip install -e .
+
+# 3. 配密钥（复制模板填 key）
+cp .env.example .env
+# 编辑 .env：OPENAI_API_KEY=sk-...（或 DEEPSEEK_API_KEY / CORECODER_API_KEY）
+# 走 DeepSeek 时另设 OPENAI_BASE_URL=https://api.deepseek.com
+
+# 4. 跑起来
+python main.py                 # 交互式客服 REPL
+```
+
+进 REPL 后试这几句，能快速看到全链路：
+
+```
+我想买一副无线蓝牙耳机，有推荐吗？        → 路由售前 → search_product
+我的订单 ORD20260815001 到哪了？          → 路由售后 → query_order + track_logistics
+我气死了要投诉，退款太慢了！              → 路由投诉（投诉词优先）
+我是张三，帮我记一下，我喜欢白色          → save_memory（记忆）
+你们支持 7 天无理由退货吗？                → rag_search（RAG）
+```
+
+### 4.2 HTTP 网关
+
+```bash
+pip install "corecoder[server]"    # fastapi + uvicorn
+python -m corecoder.server         # 默认 0.0.0.0:8000
+
+curl http://127.0.0.1:8000/api/health
+curl -X POST http://127.0.0.1:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "我的订单到哪了？", "session_id": "demo1"}'
+```
+
+### 4.3 MCP Server（把工具发布给外部 Agent）
+
+```bash
+pip install "corecoder[mcp]"       # fastmcp
+python -m corecoder.mcp_server                     # stdio（MCP 标准接入）
+python -m corecoder.mcp_server --transport http    # 或 sse / http
+```
+
+### 4.4 Docker 一键部署
+
+```bash
+docker compose up -d                 # 起 HTTP 网关（app）
+docker compose --profile mcp up -d   # 额外起 MCP endpoint
+```
+
+### 4.5 跑评估与测试
+
+```bash
+# 单元测试
+pytest tests/ -q                     # 238 passed, 4 skipped
+
+# 在线评估（真实 LLM + Judge，先试跑 3 条省钱）
+python -m corecoder.eval.run_online 3
+python -m corecoder.eval.run_online           # 全量 33 条
+python -m corecoder.eval.run_online --resume  # 断点续跑
+python -m corecoder.eval.run_online --sandbox docker  # bash 进 Docker 沙箱
+```
+
+---
+
+## 5. 项目结构（代码地图）
+
+```
+corecoder/
+├── agent.py            ReAct 主循环（CoreCoder 原样，仅加 system_prompt_text 注入点）
+├── orchestrator.py     编排器：意图路由 → 子 Agent 懒加载 + 缓存复用
+├── router.py           意图路由（关键词快路径 + LLM 兜底）
+├── personas.py         三角色人设 + 工具裁剪（read/write 元数据机械化裁剪）
+├── rag/
+│   ├── retriever.py    三后端检索（keyword / vector / hybrid RRF + 降级）
+│   ├── chunker.py      中文 2-gram 分块
+│   └── knowledge/      3 篇知识库（退换货政策 / 配送说明 / FAQ）
+├── tools/
+│   ├── registry.py     @register 注册表 + 裁剪
+│   ├── query_order / track_logistics / apply_refund / search_product  业务工具
+│   ├── rag_search / memory_lookup / save_memory / create_ticket        知识/记忆/工单
+│   ├── skill_tool.py   load_skill（渐进式披露）
+│   └── bash.py         Docker 沙箱 + 危险命令闸
+├── skills/
+│   ├── loader.py       SkillManager（扫描/发现/加载 SKILL.md）
+│   └── definitions/    3 个流程（process-return / product-recommend / track-order）
+├── memory_store.py     长期记忆（一用户一 JSON）
+├── ticket_store.py     工单存储
+├── mcp_server.py       MCP Server（8 工具）
+├── server.py           HTTP 网关（FastAPI）
+├── llm.py              LLM 客户端 + 退避重试 + Fallback + token 记账
+├── context.py          三层上下文压缩（复用 CoreCoder）
+└── eval/               评估体系（33 用例 + 双层评估 + 状态隔离）
+```
+
+---
+
+## 6. 与 CoreCoder 的边界（面试必答）
+
+| 层 | 来源 | 说明 |
+|---|---|---|
+| **骨架** | CoreCoder 原样复用 | 主循环、三层上下文压缩、会话管理、退避重试 |
+| **换装** | 改造 | 系统提示词从 coding agent 改写为客服；`agent.py` 加 `system_prompt_text` 注入点（唯一碰主类处，循环逻辑没动） |
+| **肉** | 全新自研 | 业务工具、RAG、长期记忆、三角色编排、工具注册表、MCP、工单、Skill、评估体系 |
+
+一句话定位：**"怎么做一个 Agent"是框架的，"做什么样的 Agent"是自研的，"让 Agent 更企业级"也是自研的。**
+
+---
+
+## 相关文档（`docs/`）
+
+| 文档 | 内容 |
+|---|---|
+| `M1-M4技术叙事.md` | 怎么做出来的（分里程碑） |
+| `M5评估踩坑复盘.md` | 评估体系抓出的三个真实 bug |
+| `开发复盘总览.md` | 18 个坑按类型归类的四条工程原则 |
+| `深度技术拆解.md` | 逐模块技术细节 |
